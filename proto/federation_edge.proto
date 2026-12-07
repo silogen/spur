@@ -1,0 +1,198 @@
+// Copyright (c) 2026 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+//
+// Edge API v0. Experimental. Copied from cluster-beacon api/edge/v0/edge.proto.
+//
+// The interface between the federation hub and its members (Spur clusters,
+// and later Beacon edges). It does not expose Kubernetes types: a later hub
+// can keep the same interface on a different store.
+//
+// Rules:
+//   - A member always dials out to the hub. The hub never dials a member.
+//   - Every call carries the member token in the "authorization" metadata
+//     ("Bearer <token>"). The token identifies the member.
+//   - A job has one owner at a time. Claim, Start, Finish and Release carry
+//     the attempt from the Claim. A call with a stale attempt fails with
+//     FAILED_PRECONDITION; the member must stop that run.
+//   - Claim can fail with ABORTED (another member won). This is normal.
+syntax = "proto3";
+
+package beacon.edge.v0;
+
+
+service Edge {
+  // Register creates or updates the member and its offer filter.
+  rpc Register(RegisterRequest) returns (RegisterResponse);
+  // Heartbeat keeps the member alive. The member sends the jobs it runs.
+  // The response tells it which runs to stop: cancelled jobs, and runs the
+  // member no longer owns (other owner or stale attempt).
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse);
+
+  // Submit adds a job to the federation queue.
+  rpc Submit(SubmitRequest) returns (SubmitResponse);
+  // GetJob and ListJobs read the federation queue (all members).
+  rpc GetJob(GetJobRequest) returns (Job);
+  rpc ListJobs(ListJobsRequest) returns (ListJobsResponse);
+  // Cancel requests a cancel. The owner gets a StopNotice in the next
+  // Heartbeat.
+  rpc Cancel(CancelRequest) returns (CancelResponse);
+
+  // ListOffers returns queued jobs this member can run, in queue order.
+  rpc ListOffers(ListOffersRequest) returns (ListOffersResponse);
+  // Claim makes the member the owner of a job. A retry by the same owner
+  // (lost reply) returns the same attempt.
+  rpc Claim(ClaimRequest) returns (ClaimResponse);
+  // Start tells the hub that the native job started.
+  rpc Start(StartRequest) returns (StartResponse);
+  // Finish reports the end of the run. A retry of the same report succeeds.
+  rpc Finish(FinishRequest) returns (FinishResponse);
+  // Release gives back a claimed job that did not start.
+  rpc Release(ReleaseRequest) returns (ReleaseResponse);
+}
+
+message Resources {
+  int32 cpus = 1;
+  int64 memory_mb = 2;
+  int32 gpus = 3;
+}
+
+message RegisterRequest {
+  // Labels that jobs can select on, for example "gpu-model" = "mi355x".
+  map<string, string> labels = 1;
+  // Total capacity of the member. The member does its own admission;
+  // the hub uses this only to filter offers.
+  Resources capacity = 2;
+  string version = 3;
+}
+message RegisterResponse {
+  string member = 1;
+  int32 heartbeat_seconds = 2;
+}
+
+message HeartbeatRequest {
+  repeated RunRef running = 1;
+}
+message RunRef {
+  string job_id = 1;
+  int32 attempt = 2;
+}
+message HeartbeatResponse {
+  // Runs the member must stop now.
+  repeated StopNotice stop = 1;
+}
+message StopNotice {
+  string job_id = 1;
+  int32 attempt = 2;
+  string reason = 3;
+}
+
+message JobSpec {
+  string name = 1;
+  // Submitting user and account. In v0 the hub trusts the member that
+  // submits (lab shortcut).
+  string user = 2;
+  string account = 3;
+  string qos = 4;
+  // Batch script, run with bash on the target.
+  string script = 5;
+  Resources resources = 6;
+  // GPU model, for example "mi355x". Empty: any.
+  string gpu_type = 7;
+  int32 nodes = 8;
+  int32 time_limit_minutes = 9;
+  // Target member (-M). v0: zero or one.
+  repeated string clusters = 10;
+  // Required member labels (--cluster-constraint), "key=value".
+  repeated string constraints = 11;
+  int32 priority = 12;
+  // Federation quota group. Empty: "gpu" when gpus > 0, else "cpu".
+  string quota_group = 13;
+  // Origin: where the user submitted, and the native ID there.
+  string origin_member = 14;
+  string origin_native_id = 15;
+  // Idempotency key. The same member and request_id give the same job, so a
+  // member can retry Submit after a lost reply.
+  string request_id = 16;
+}
+
+enum JobState {
+  JOB_STATE_UNSPECIFIED = 0;
+  PENDING = 1;   // waiting for admission (quota, priority)
+  QUEUED = 2;    // admitted, waiting for a member to claim
+  CLAIMED = 3;
+  RUNNING = 4;
+  DONE = 5;
+  FAILED = 6;
+  CANCELLED = 7;
+  UNSCHEDULABLE = 8;
+}
+
+message Job {
+  string id = 1;
+  JobSpec spec = 2;
+  JobState state = 3;
+  string member = 4;
+  int32 attempt = 5;
+  string native_id = 6;
+  int32 exit_code = 7;
+  bool has_exit_code = 8;
+  string message = 9;
+  bool cancel_requested = 10;
+  int64 submit_time_unix_ms = 11;
+  int64 start_time_unix_ms = 12;
+  int64 finish_time_unix_ms = 13;
+  // Why a PENDING or QUEUED job waits, for example "no member matches
+  // gpu-model=mi999".
+  string reason = 14;
+}
+
+message SubmitRequest { JobSpec spec = 1; }
+message SubmitResponse { string job_id = 1; }
+
+message GetJobRequest { string job_id = 1; }
+message ListJobsRequest {
+  // Optional filters.
+  string user = 1;
+  string member = 2;
+  bool active_only = 3;
+}
+message ListJobsResponse { repeated Job jobs = 1; }
+
+message CancelRequest {
+  string job_id = 1;
+  string reason = 2;
+}
+message CancelResponse {}
+
+message ListOffersRequest { int32 limit = 1; }
+message ListOffersResponse { repeated Job jobs = 1; }
+
+message ClaimRequest { string job_id = 1; }
+message ClaimResponse {
+  int32 attempt = 1;
+  Job job = 2;
+}
+
+message StartRequest {
+  string job_id = 1;
+  int32 attempt = 2;
+  string native_id = 3;
+}
+message StartResponse {}
+
+message FinishRequest {
+  string job_id = 1;
+  int32 attempt = 2;
+  int32 exit_code = 3;
+  string message = 4;
+  // True when the run did not complete (node failure, launch error).
+  bool failed = 5;
+}
+message FinishResponse {}
+
+message ReleaseRequest {
+  string job_id = 1;
+  int32 attempt = 2;
+  string reason = 3;
+}
+message ReleaseResponse {}

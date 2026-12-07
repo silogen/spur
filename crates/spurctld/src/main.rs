@@ -10,6 +10,7 @@ mod cluster;
 mod cluster_k8s;
 mod dispatch_tracker;
 mod fairshare_cache;
+mod federation_member;
 mod hooks;
 mod karma_stats;
 mod limits_cache;
@@ -217,6 +218,12 @@ async fn main() -> anyhow::Result<()> {
     let sched_raft = raft_handle.clone();
     let sched_handle = tokio::spawn(async move {
         scheduler_loop::run(sched_cluster, sched_raft).await;
+    });
+
+    let fed_cluster = cluster.clone();
+    let fed_raft = raft_handle.clone();
+    tokio::spawn(async move {
+        federation_member::run(fed_cluster, fed_raft).await;
     });
 
     // Start the k0s cluster reconcile loop (leader-gated; only when [cluster].enabled).

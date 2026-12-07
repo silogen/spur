@@ -2,7 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let protos = ["../../proto/slurm.proto", "../../proto/raft_internal.proto"];
+    let protos = [
+        "../../proto/slurm.proto",
+        "../../proto/raft_internal.proto",
+        "../../proto/federation_edge.proto",
+    ];
     // The .proto files live outside this crate's directory, so cargo's default
     // "rerun if a crate file changed" heuristic never watches them. Track them
     // explicitly, otherwise editing a proto leaves the generated code stale.

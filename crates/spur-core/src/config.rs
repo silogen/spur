@@ -1868,7 +1868,28 @@ impl Default for IsolationConfig {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct FederationConfig {
     /// Peer clusters in the federation.
+    #[serde(default)]
     pub clusters: Vec<ClusterPeer>,
+    /// Experimental Edge API hub address, e.g. "http://hub:7443". When set, the
+    /// leader claims jobs from the hub and runs them here. The hub never dials in.
+    #[serde(default)]
+    pub hub: Option<String>,
+    /// File with the member's bearer token for the hub.
+    #[serde(default)]
+    pub token_file: Option<String>,
+    /// Labels that federation jobs can select on (e.g. gpu-model = "mi300x").
+    #[serde(default)]
+    pub labels: HashMap<String, String>,
+    /// Maximum federation jobs at the same time (0 = 8).
+    #[serde(default)]
+    pub max_jobs: u32,
+    /// Work and output directory for federation jobs. It must exist on the
+    /// compute nodes (shared file system). Empty = "/var/tmp/spur-fed".
+    #[serde(default)]
+    pub work_dir: String,
+    /// Member loop interval in milliseconds (0 = 1000).
+    #[serde(default)]
+    pub poll_ms: u64,
 }
 
 /// A peer cluster in a federation.

@@ -12,6 +12,12 @@ pub mod raft_proto {
     tonic::include_proto!("raft_internal");
 }
 
+/// Experimental Edge API v0 client. The source of truth for the proto is
+/// cluster-beacon `api/edge/v0/edge.proto`.
+pub mod edge_v0 {
+    tonic::include_proto!("beacon.edge.v0");
+}
+
 pub mod codec;
 
 pub use proto::*;
