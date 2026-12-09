@@ -10,6 +10,8 @@ mod cluster;
 mod cluster_k8s;
 mod dispatch_tracker;
 mod fairshare_cache;
+mod federation_gateway;
+mod federation_hub;
 mod federation_member;
 mod hooks;
 mod karma_stats;
@@ -35,7 +37,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use clap::Parser;
-use tracing::info;
+use tracing::{error, info};
 
 use cluster::ClusterManager;
 use rpc_stats::RpcStatsCollector;
@@ -225,6 +227,16 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(async move {
         federation_member::run(fed_cluster, fed_raft).await;
     });
+
+    if config.federation_hub.enabled {
+        let hub_cfg = config.federation_hub.clone();
+        let hub_dir = args.state_dir.clone();
+        tokio::spawn(async move {
+            if let Err(e) = federation_hub::serve(hub_cfg, hub_dir).await {
+                error!(error = %e, "federation hub stopped");
+            }
+        });
+    }
 
     // Start the k0s cluster reconcile loop (leader-gated; only when [cluster].enabled).
     if config.cluster.enabled {
@@ -506,6 +518,7 @@ fn default_config() -> spur_core::config::SlurmConfig {
         notifications: Default::default(),
         power: Default::default(),
         federation: Default::default(),
+        federation_hub: Default::default(),
         topology: None,
         isolation: Default::default(),
         licenses: std::collections::HashMap::new(),

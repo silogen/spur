@@ -2860,6 +2860,8 @@ fn core_spec_to_proto(s: &spur_core::job::JobSpec) -> ProtoJobSpec {
     }
 
     ProtoJobSpec {
+        clusters: Vec::new(),
+        cluster_constraints: Vec::new(),
         name: s.name.clone(),
         partition: s.partition.clone().unwrap_or_default(),
         account: s.account.clone().unwrap_or_default(),
@@ -3153,6 +3155,8 @@ async fn dispatch_to_agent(
     let pmix_plan = build_pmix_plan_proto(params, spec, tasks_per_node)
         .map_err(|e| anyhow::anyhow!("invalid PMIx launch plan: {e}"))?;
     let proto_spec = ProtoJobSpec {
+        clusters: Vec::new(),
+        cluster_constraints: Vec::new(),
         name: spec.name.clone(),
         partition: spec.partition.clone().unwrap_or_default(),
         account: spec.account.clone().unwrap_or_default(),
@@ -8381,6 +8385,7 @@ pub(crate) mod tests {
                 notifications: Default::default(),
                 power: Default::default(),
                 federation: Default::default(),
+                federation_hub: Default::default(),
                 topology: None,
                 isolation: Default::default(),
                 licenses: HashMap::new(),

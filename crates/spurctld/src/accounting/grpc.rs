@@ -1717,6 +1717,7 @@ fn datetime_to_proto(dt: DateTime<Utc>) -> prost_types::Timestamp {
 /// One accounting-history row as the `JobInfo` sacct reads.
 fn history_job_info(r: &db::JobRecord, show_actors: bool) -> JobInfo {
     JobInfo {
+        cluster: String::new(),
         preemption_usage: Some(crate::metrics_proto::preemption_usage_to_proto(
             &r.preemption_usage,
         )),

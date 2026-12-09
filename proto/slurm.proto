@@ -395,6 +395,11 @@ message JobSpec {
   // Where the batch script runs: "auto", "batch-host", or "all-nodes".
   // Empty leaves it to the cluster's [controller] script_placement.
   string script_placement = 90;
+
+  // Federation (`-M`, `--cluster-constraint`): send the job to the federation
+  // hub instead of the local queue. Experimental; needs `[federation] hub`.
+  repeated string clusters = 91;
+  repeated string cluster_constraints = 92;
 }
 
 message JobInfo {
@@ -544,6 +549,9 @@ message JobInfo {
   // and as resolved for the current run ("" until the run starts).
   string script_placement = 97;
   string resolved_script_placement = 98;
+  // Federation member that owns the job (`squeue --federation`). Empty for a
+  // local job.
+  string cluster = 99;
 }
 
 // Slurm's Sockets/CoresPerSocket/ThreadsPerCore, from the agent's CPU topology
@@ -899,6 +907,8 @@ message GetJobsRequest {
   string qos = 8;
   // Filter: only jobs in one of these reservations (comma-separated).
   string reservation = 9;
+  // Also list the jobs of the federation hub (`squeue --federation`).
+  bool federation = 10;
 }
 
 message GetJobsResponse {

@@ -22,6 +22,8 @@ Configuring and operating a Spur cluster.
   hooks.
 - :doc:`karma-scoring` — per-user job lifecycle counters for computing a cluster
   citizenship karma score in Prometheus.
+- :doc:`federation-hub` — experimental federation: member clusters share one job
+  queue on an Edge API hub; ``sbatch -M``, ``squeue --federation``.
 - :doc:`tres-billing-weights` — configurable TRES billing weights for fairshare,
   so GPU-heavy clusters bill GPU-seconds at a higher rate than CPU-seconds.
 

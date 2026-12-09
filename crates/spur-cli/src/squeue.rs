@@ -91,6 +91,11 @@ pub struct SqueueArgs {
     #[arg(long)]
     pub start: bool,
 
+    /// Also show the jobs of the federation hub, with the member that runs each
+    /// one in a CLUSTER column. Experimental.
+    #[arg(long)]
+    pub federation: bool,
+
     /// Controller address
     #[arg(
         long,
@@ -224,6 +229,7 @@ pub async fn main_with_args(args: Vec<String>) -> Result<()> {
             nodes,
             qos: args.qos.unwrap_or_default(),
             reservation: args.reservation.unwrap_or_default(),
+            federation: args.federation,
         })
         .await
         .context("failed to get jobs")?;
@@ -231,15 +237,23 @@ pub async fn main_with_args(args: Vec<String>) -> Result<()> {
     let mut jobs = response.into_inner().jobs;
     sort_jobs(&mut jobs, &sort_keys);
 
-    // Print header
+    let cluster_col = |c: &str| {
+        if args.federation {
+            format!("{c:>10} ")
+        } else {
+            String::new()
+        }
+    };
     if !args.noheader {
-        println!("{}", format_engine::format_header(&fields));
+        println!(
+            "{}{}",
+            cluster_col("CLUSTER"),
+            format_engine::format_header(&fields)
+        );
     }
-
-    // Print rows
     for job in &jobs {
         let row = format_engine::format_row(&fields, &|spec| resolve_job_field(job, spec));
-        println!("{}", row);
+        println!("{}{}", cluster_col(&job.cluster), row);
     }
 
     Ok(())

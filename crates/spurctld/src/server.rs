@@ -22,6 +22,7 @@ use spur_proto::proto::*;
 use crate::accounting::txn;
 use crate::audit::{annotate, Annotation};
 use crate::cluster::{CancelError, ClusterManager, JobFilter, PartitionError, ReservationError};
+use crate::federation_gateway;
 use crate::pmix_dispatch::{self, PmixPrepareNode};
 use crate::raft::RaftHandle;
 use crate::rpc_middleware::RpcStatsLayer;
@@ -1321,6 +1322,34 @@ impl ControllerService {
     /// untrusted and it carries no gid). Native identities already carry mint-host uid/gid and
     /// must not be looked up again. Unauthenticated callers are left as-is so `permissive` keeps
     /// working; `required` never reaches here without an identity because the auth layer rejects first.
+    async fn cancel_federated(
+        &self,
+        job_id: u32,
+        user: &str,
+        identity: Option<&spur_core::auth::Identity>,
+    ) -> Result<(), Status> {
+        let mut gw =
+            federation_gateway::Gateway::connect(&self.cluster.config().federation).await?;
+        let job = gw
+            .find(job_id)
+            .await?
+            .ok_or_else(|| Status::not_found(format!("job {job_id} not found")))?;
+        let owner = job
+            .spec
+            .as_ref()
+            .map(|s| s.user.as_str())
+            .unwrap_or_default();
+        if owner != user
+            && !is_daemon_caller(identity, user)
+            && !self.caller_may_cancel_unowned(identity, user)
+        {
+            return Err(Status::permission_denied(format!(
+                "job {job_id} belongs to {owner}"
+            )));
+        }
+        gw.cancel(&job.id, user).await
+    }
+
     fn bind_spec_to_identity(
         spec: &mut spur_core::job::JobSpec,
         identity: Option<&spur_core::auth::Identity>,
@@ -1994,8 +2023,36 @@ impl SlurmController for ControllerService {
             return Err(Status::invalid_argument("job script or argv is required"));
         }
 
+        let mut spec = spec;
+        let clusters = std::mem::take(&mut spec.clusters);
+        let constraints = std::mem::take(&mut spec.cluster_constraints);
         let mut core_spec = proto_to_job_spec(spec)?;
         Self::bind_spec_to_identity(&mut core_spec, identity.as_ref())?;
+
+        let config = self.cluster.config();
+        if federation_gateway::wants_hub(&clusters, &constraints, &config.cluster_name) {
+            let hub_spec = federation_gateway::hub_spec(
+                &core_spec,
+                clusters,
+                constraints,
+                &config.cluster_name,
+            )?;
+            let job_id = federation_gateway::Gateway::connect(&config.federation)
+                .await?
+                .submit(hub_spec)
+                .await?;
+            annotate(
+                &audit,
+                Annotation::new(
+                    &job_id.to_string(),
+                    txn::requested(&[("partition", Some(federation_gateway::PARTITION.into()))]),
+                ),
+            );
+            return Ok(Response::new(SubmitJobResponse {
+                job_id,
+                warnings: Vec::new(),
+            }));
+        }
 
         // Clamp a non-privileged caller's base priority to the configured ceiling before it reaches
         // the scheduler, so one submission cannot front-run the whole queue. Non-fatal: clamp + warn.
@@ -2103,6 +2160,26 @@ impl SlurmController for ControllerService {
 
         let mut proto_jobs: Vec<JobInfo> = jobs.iter().map(job_to_proto).collect();
         annotate_jobs_with_planned_reservations(&mut proto_jobs, &self.cluster);
+        if req.federation {
+            let local = self.cluster.config().cluster_name.clone();
+            proto_jobs.retain(|j| !j.name.starts_with(federation_gateway::NATIVE_PREFIX));
+            proto_jobs
+                .iter_mut()
+                .for_each(|j| j.cluster = local.clone());
+            let mut gw =
+                federation_gateway::Gateway::connect(&self.cluster.config().federation).await?;
+            proto_jobs.extend(
+                gw.list(user)
+                    .await?
+                    .iter()
+                    .map(federation_gateway::to_job_info)
+                    .filter(|j| {
+                        states.is_empty()
+                            || spur_core::job::JobState::from_proto_i32(j.state)
+                                .is_some_and(|s| states.contains(&s))
+                    }),
+            );
+        }
         if !self.caller_may_see_actors(__identity.as_ref()) {
             proto_jobs.iter_mut().for_each(hide_actors);
         }
@@ -2155,6 +2232,13 @@ impl SlurmController for ControllerService {
             )
             .asserted_actor(&req.user),
         );
+
+        if federation_gateway::is_fed_id(job_id) && self.cluster.get_job(job_id).is_none() {
+            return self
+                .cancel_federated(job_id, &req.user, __identity.as_ref())
+                .await
+                .map(Response::new);
+        }
 
         let canceller = if is_daemon_caller(__identity.as_ref(), &req.user) {
             crate::cluster::Canceller::system()
@@ -6231,6 +6315,7 @@ fn job_to_proto(job: &spur_core::job::Job) -> JobInfo {
     // A reservation's nodes and placement stay provisional until the run starts.
     let run_started = job.start_time.is_some();
     JobInfo {
+        cluster: String::new(),
         preemption_usage: Some(crate::metrics_proto::preemption_usage_to_proto(
             &job.preemption_usage,
         )),

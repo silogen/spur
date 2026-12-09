@@ -72,6 +72,7 @@ pub async fn main_with_args(args: Vec<String>) -> Result<()> {
     // Get pending jobs only (priority is relevant for pending jobs)
     let response = client
         .get_jobs(GetJobsRequest {
+            federation: false,
             states: vec![JobState::JobPending as i32],
             user: args.user.unwrap_or_default(),
             partition: String::new(),

@@ -33,6 +33,16 @@ pub struct SbatchArgs {
     #[arg(short = 'p', long, overrides_with = "partition")]
     pub partition: Option<String>,
 
+    /// Federation members that may run the job (comma-separated). Sends the job
+    /// to the federation hub. Experimental: v0 accepts one member.
+    #[arg(short = 'M', long = "clusters")]
+    pub clusters: Option<String>,
+
+    /// Federation member labels the job needs, key=value (comma-separated).
+    /// Sends the job to the federation hub.
+    #[arg(long = "cluster-constraint")]
+    pub cluster_constraint: Option<String>,
+
     /// Account
     #[arg(short = 'A', long, overrides_with = "account")]
     pub account: Option<String>,
@@ -1019,6 +1029,8 @@ pub(crate) fn build_sbatch_job_spec(
     Ok(JobSpec {
         name,
         partition: args.partition.unwrap_or_default(),
+        clusters: split_list(args.clusters.as_deref()),
+        cluster_constraints: split_list(args.cluster_constraint.as_deref()),
         account: args.account.unwrap_or_default(),
         user: crate::interactive::current_user()?,
         uid: nix::unistd::getuid().as_raw(),
@@ -1271,6 +1283,17 @@ async fn wait_for_job(
             }
         }
     }
+}
+
+fn split_list(s: Option<&str>) -> Vec<String> {
+    s.map(|s| {
+        s.split(',')
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .map(String::from)
+            .collect()
+    })
+    .unwrap_or_default()
 }
 
 #[cfg(test)]

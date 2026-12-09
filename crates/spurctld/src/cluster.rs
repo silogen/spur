@@ -14634,6 +14634,7 @@ pub(crate) mod tests {
             notifications: Default::default(),
             power: Default::default(),
             federation: Default::default(),
+            federation_hub: Default::default(),
             topology: None,
             isolation: Default::default(),
             licenses: HashMap::new(),

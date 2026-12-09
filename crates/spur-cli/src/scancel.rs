@@ -110,6 +110,7 @@ pub async fn main_with_args(args: Vec<String>) -> Result<()> {
 
         let response = client
             .get_jobs(spur_proto::proto::GetJobsRequest {
+                federation: false,
                 states,
                 user: filter_user,
                 partition: args.partition.clone().unwrap_or_default(),

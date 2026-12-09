@@ -957,6 +957,8 @@ fn proto_job_state_to_string(state: i32) -> String {
 /// Convert a core JobSpec into proto JobSpec for gRPC submission.
 fn core_job_spec_to_proto(spec: &spur_core::job::JobSpec) -> spur_proto::proto::JobSpec {
     spur_proto::proto::JobSpec {
+        clusters: Vec::new(),
+        cluster_constraints: Vec::new(),
         name: spec.name.clone(),
         partition: spec.partition.clone().unwrap_or_default(),
         account: spec.account.clone().unwrap_or_default(),

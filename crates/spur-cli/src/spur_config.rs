@@ -23,6 +23,7 @@ pub fn load_spur_config() -> SlurmConfig {
             notifications: Default::default(),
             power: Default::default(),
             federation: Default::default(),
+            federation_hub: Default::default(),
             topology: None,
             isolation: Default::default(),
             licenses: Default::default(),

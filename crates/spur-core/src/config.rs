@@ -66,6 +66,9 @@ pub struct SlurmConfig {
     #[serde(default)]
     pub federation: FederationConfig,
 
+    #[serde(default)]
+    pub federation_hub: FederationHubConfig,
+
     /// Topology configuration (switch hierarchy for locality-aware scheduling).
     #[serde(default)]
     pub topology: Option<crate::topology::TopologyConfig>,
@@ -1890,6 +1893,29 @@ pub struct FederationConfig {
     /// Member loop interval in milliseconds (0 = 1000).
     #[serde(default)]
     pub poll_ms: u64,
+}
+
+/// Experimental Edge API hub: this controller keeps the federation queue and
+/// members claim from it. Zero values take the defaults named per field.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct FederationHubConfig {
+    #[serde(default)]
+    pub enabled: bool,
+    /// Listen address. Empty = "0.0.0.0:7443".
+    #[serde(default)]
+    pub listen: String,
+    /// File with "<member> <token>" lines.
+    #[serde(default)]
+    pub token_file: String,
+    /// A claim that does not start in this time goes back to the queue (0 = 120).
+    #[serde(default)]
+    pub claimed_timeout_secs: u64,
+    /// A running job whose member is silent this long goes back to the queue (0 = 900).
+    #[serde(default)]
+    pub running_stale_secs: u64,
+    /// A member without a heartbeat this long is not healthy (0 = 30).
+    #[serde(default)]
+    pub member_stale_secs: u64,
 }
 
 /// A peer cluster in a federation.

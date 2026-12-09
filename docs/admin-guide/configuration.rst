@@ -3636,7 +3636,10 @@ See :doc:`/deployment/managed-kubernetes` for provisioning a Spur-owned cluster.
 ``[federation]``
    **Reload: Live.** Peer clusters for cross-cluster job routing. Each
    ``[[federation.clusters]]`` entry has ``name`` (string) and ``address``
-   (string, e.g. ``"http://peer-ctrl:6817"``). Defaults to no peers.
+   (string, e.g. ``"http://peer-ctrl:6817"``). Defaults to no peers. The
+   experimental Edge API hub fields (``hub``, ``token_file``, ``labels``,
+   ``max_jobs``, ``work_dir``, ``poll_ms``) and ``[federation_hub]`` are in
+   :doc:`federation-hub`.
 
 ``[topology]``
    **Reload: Live** on the controller; agents read the ``external.block_file``
